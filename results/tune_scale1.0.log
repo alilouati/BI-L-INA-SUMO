@@ -1,0 +1,4 @@
+MaxPressure [(10, np.float64(471.0), np.float64(9.59)), (20, np.float64(399.7), np.float64(6.32)), (30, np.float64(369.9), np.float64(4.65)), (45, np.float64(353.5), np.float64(3.54)), (60, np.float64(340.6), np.float64(2.74))]
+Advanced-MP [(10, np.float64(441.1), np.float64(7.87)), (20, np.float64(409.3), np.float64(6.59)), (30, np.float64(377.3), np.float64(4.73)), (45, np.float64(353.5), np.float64(3.46)), (60, np.float64(341.9), np.float64(2.68))]
+LQF-MWM [(10, np.float64(437.0), np.float64(7.65)), (20, np.float64(403.9), np.float64(6.32)), (30, np.float64(378.2), np.float64(4.94)), (45, np.float64(356.1), np.float64(3.46)), (60, np.float64(338.8), np.float64(2.67))]
+best {'MaxPressure': 60, 'Advanced-MP': 60, 'LQF-MWM': 60}

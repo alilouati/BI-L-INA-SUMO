@@ -1,0 +1,50 @@
+scenario         S1     S2     S3     S4
+controller                              
+FX(120)       329.8  371.2  363.6  338.1
+FX(240)       302.0  336.1  324.2  315.9
+Webster       313.6  347.5  341.2  325.3
+Actuated      296.2  331.8  325.6  307.3
+SOTL          302.2  333.5  324.7  313.2
+MaxPressure   299.2  331.4  322.5  312.3
+Advanced-MP   301.5  332.1  319.4  313.1
+LQF-MWM       302.5  331.7  321.6  312.5
+LQF-MWM(Δ10)  379.4  403.8  413.2  383.6
+INA-paper     355.9  390.3  383.5  371.6
+INA-SUMO      367.6  378.9  394.5  369.5
+INA-SUMO-inv  342.8  369.3  377.2  348.4
+INA-SUMO-NN   337.1  364.5  378.1  345.2
+
+std
+ scenario        S1   S2    S3    S4
+controller                         
+FX(120)       10.0  2.4   4.8   4.9
+FX(240)        5.5  2.8   3.9   4.9
+Webster        3.1  2.7   6.2   5.9
+Actuated       4.4  2.6   4.7   5.3
+SOTL           5.4  2.0   5.6   7.0
+MaxPressure    5.0  5.1   4.7   7.5
+Advanced-MP    1.9  5.8   8.3   5.8
+LQF-MWM        5.2  4.3   5.8   3.7
+LQF-MWM(Δ10)   3.0  6.9   2.5   5.2
+INA-paper      5.7  1.8   5.8   4.5
+INA-SUMO       6.8  1.9  11.3  11.4
+INA-SUMO-inv   3.6  2.2   9.8   9.6
+INA-SUMO-NN    4.5  4.0  12.1   7.8
+
+stops
+ scenario        S1    S2    S3    S4
+controller                          
+FX(120)       5.79  4.90  5.79  5.46
+FX(240)       2.69  2.27  2.80  2.65
+Webster       3.78  3.13  3.70  3.41
+Actuated      2.41  2.06  2.48  2.40
+SOTL          2.66  2.25  2.64  2.67
+MaxPressure   2.42  2.09  2.65  2.23
+Advanced-MP   2.50  2.09  2.54  2.22
+LQF-MWM       2.48  2.10  2.56  2.25
+LQF-MWM(Δ10)  7.38  6.63  7.42  6.96
+INA-paper     6.70  6.10  7.04  6.41
+INA-SUMO      5.32  5.33  5.58  5.22
+INA-SUMO-inv  5.73  5.03  5.45  5.35
+INA-SUMO-NN   5.34  4.42  5.37  4.55
+wrote /home/user/bilevel-sumo/results/eval_scale1.0.csv
