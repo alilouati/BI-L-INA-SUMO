@@ -86,7 +86,22 @@ class ObjectiveHook:
         self.stops += len(h - self.halted)
         self.halted = h
         self.seen.update(ids)
-        self.q += sum(env.approach_queues())
+        q = env.approach_queues()
+        if COUNT_BACKLOG["on"]:
+            # vehicles that cannot enter (queue spilled back beyond the 400 m link) keep waiting:
+            # count them in delay and in their approach's queue, otherwise starving a full
+            # approach looks free once its queue has reached the link length
+            pend = [v for v in traci.simulation.getPendingVehicles() if not v.startswith("incident")]
+            self.tl += len(pend)
+            self.seen.update(pend)
+            q = list(q)
+            for v in pend:
+                try:
+                    r = traci.vehicle.getRoute(v)[0]
+                except Exception:
+                    continue
+                q[int(r[1]) - 1] += 1
+        self.q += sum(q)
         self.n += 1
 
     def value(self, w=(0.3, 0.5, 0.2)):
@@ -94,13 +109,28 @@ class ObjectiveHook:
         return w[0] * self.tl / nv + w[1] * self.q / max(1, self.n) + w[2] * self.stops / nv
 
 
+EVAL_MODE = {"mode": "once"}
+COUNT_BACKLOG = {"on": False}
+
+
 def evaluate(env, rec, order, greens, horizon):
+    """Eq. (11) over `horizon` s from the saved state. mode 'once' (IS 2018 reading): apply the
+    candidate cycle once, then the fixed-time plan. mode 'repeat' (closed-loop-consistent, used
+    for the BI-L-INA pool): repeat the candidate cycle over the horizon, as the controller does
+    while the same kind of disturbance persists."""
     traci.simulation.loadState(rec["state"])
     env.t, env.phase = rec["t"], rec["phase"]
     end = rec["t"] + horizon
     hook = ObjectiveHook()
     for ph, g in zip(order, greens):
         env.apply(ph, g, hook)
+    if EVAL_MODE["mode"] == "repeat":
+        while env.t < end and not env.done():
+            for ph, g in zip(order, greens):
+                if env.t >= end:
+                    break
+                env.apply(ph, min(g, end - env.t), hook)
+        return hook.value()
     k = -1
     while env.t < end and not env.done():
         k = (k + 1) % 4
@@ -116,7 +146,9 @@ def random_greens(rng, dmax):
 
 
 def optimise_one(args):
-    rec, scale, seed, dmax, horizon, n_random, n_local, workdir = args
+    rec, scale, seed, dmax, horizon, n_random, n_local, workdir, mode = args
+    EVAL_MODE["mode"] = mode
+    COUNT_BACKLOG["on"] = (mode == "repeat")
     rng = random.Random(hash((rec["scenario"], rec["t"], seed)) & 0xffffffff)
     sc = scaled(TRAIN[rec["scenario"]], scale, rec["scenario"])
     env = TSCEnv(sc, seed=seed, workdir=workdir).start()
@@ -227,6 +259,8 @@ def main():
     ap.add_argument("--n-random", type=int, default=40)
     ap.add_argument("--n-local", type=int, default=50)
     ap.add_argument("--passes", type=int, default=1)
+    ap.add_argument("--eval-mode", default="once", choices=["once", "repeat"])
+    ap.add_argument("--tag", default="")
     ap.add_argument("--procs", type=int, default=4)
     ap.add_argument("--out", default=str(ROOT / "results" / "ina_sumo"))
     a = ap.parse_args()
@@ -236,15 +270,15 @@ def main():
     print(f"pathogens: {len(paths)}", flush=True)
     mem = condense(paths, a.k)
     with Pool(a.procs) as p:
-        opt = p.map(optimise_one, [(r, a.scale, a.seed, a.dmax, a.horizon, a.n_random, a.n_local, str(work)) for r in mem])
+        opt = p.map(optimise_one, [(r, a.scale, a.seed, a.dmax, a.horizon, a.n_random, a.n_local, str(work), a.eval_mode) for r in mem])
     for r in opt:
         print(r["scenario"], r["t"], [APPROACHES[i] for i in r["order"]], r["greens"],
               f"obj={r['obj']:.1f} (FX {r['obj_fx']:.1f})", flush=True)
     net = ImmuneNetwork([r["QL"] for r in opt], [r["QD"] for r in opt], [r["P"] for r in opt],
                         [r["order"] for r in opt], [r["greens"] for r in opt])
     net, stats = learn_network(net, a.scale, a.seed, str(work), a.passes)
-    net.to_json(out / f"network_dmax{a.dmax}_seed{a.seed}.json")
-    (out / f"memory_dmax{a.dmax}_seed{a.seed}.json").write_text(json.dumps({"antibodies": opt, "rl": stats}, indent=1))
+    net.to_json(out / f"network_dmax{a.dmax}{a.tag}_seed{a.seed}.json")
+    (out / f"memory_dmax{a.dmax}{a.tag}_seed{a.seed}.json").write_text(json.dumps({"antibodies": opt, "rl": stats}, indent=1))
     print("links:", int((net.S > 0).sum()), "stim,", int((net.U > 0).sum()), "supp")
 
 

@@ -1,0 +1,17 @@
+D_FT (learning scenarios) = 601.2
+gen 1: best F=0.5713 K=3 cbar=1.33 Q=0.4838 | F1 evals=8000 F2 sims=576 unique u=32 t=538s
+gen 2: best F=0.5472 K=3 cbar=1.33 Q=0.5051 | F1 evals=10250 F2 sims=738 unique u=41 t=636s
+gen 3: best F=0.3853 K=2 cbar=1.00 Q=0.4975 | F1 evals=13500 F2 sims=972 unique u=54 t=776s
+gen 4: best F=0.3853 K=2 cbar=1.00 Q=0.4975 | F1 evals=14500 F2 sims=1044 unique u=58 t=815s
+gen 5: best F=0.3853 K=2 cbar=1.00 Q=0.4975 | F1 evals=14750 F2 sims=1062 unique u=59 t=825s
+gen 6: best F=0.3853 K=2 cbar=1.00 Q=0.4975 | F1 evals=14750 F2 sims=1062 unique u=59 t=825s
+gen 7: best F=0.3853 K=2 cbar=1.00 Q=0.4975 | F1 evals=15000 F2 sims=1080 unique u=60 t=837s
+gen 8: best F=0.3853 K=2 cbar=1.00 Q=0.4975 | F1 evals=15250 F2 sims=1098 unique u=61 t=849s
+gen 9: best F=0.3853 K=2 cbar=1.00 Q=0.4975 | F1 evals=15750 F2 sims=1134 unique u=63 t=869s
+gen 10: best F=0.3853 K=2 cbar=1.00 Q=0.4975 | F1 evals=15750 F2 sims=1134 unique u=63 t=869s
+gen 11: best F=0.3853 K=2 cbar=1.00 Q=0.4975 | F1 evals=16500 F2 sims=1188 unique u=66 t=899s
+gen 12: best F=0.3853 K=2 cbar=1.00 Q=0.4975 | F1 evals=16750 F2 sims=1206 unique u=67 t=909s
+gen 13: best F=0.3853 K=2 cbar=1.00 Q=0.4975 | F1 evals=16750 F2 sims=1206 unique u=67 t=909s
+gen 14: best F=0.3853 K=2 cbar=1.00 Q=0.4975 | F1 evals=17000 F2 sims=1224 unique u=68 t=920s
+gen 15: best F=0.3853 K=2 cbar=1.00 Q=0.4975 | F1 evals=17000 F2 sims=1224 unique u=68 t=920s
+done: u=[2, 1, 1] F=0.3853 Q=0.4975 time=920s

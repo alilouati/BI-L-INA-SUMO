@@ -5,3 +5,6 @@ sumolib>=1.29
 numpy
 pandas
 torch
+tabulate
+scipy
+matplotlib

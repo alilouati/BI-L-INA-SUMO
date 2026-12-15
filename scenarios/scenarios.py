@@ -31,13 +31,28 @@ class Scenario:
     block_duration: int = 0            # s, from t=0
     block_rates: list = None           # veh/h per approach while blocked
     split: dict = field(default_factory=lambda: dict(DEFAULT_SPLIT))
+    block_start: int = 0               # s, start of the incident
+    block_lanes: tuple = (0, 1)        # blocked lanes of each blocked approach
+    surge: tuple = None                # (begin, end, factor) temporary demand surge
+    failed_detectors: tuple = ()       # incoming lanes whose detector reads 0
 
     def rate_profile(self):
         """List of (begin, end, rates) intervals."""
+        cuts = {0, self.duration}
         if self.blocked and self.block_duration > 0:
-            br = self.block_rates or self.rates
-            return [(0, self.block_duration, br), (self.block_duration, self.duration, self.rates)]
-        return [(0, self.duration, self.rates)]
+            cuts |= {self.block_start, min(self.duration, self.block_start + self.block_duration)}
+        if self.surge:
+            cuts |= {self.surge[0], self.surge[1]}
+        cuts = sorted(c for c in cuts if 0 <= c <= self.duration)
+        out = []
+        for b, e in zip(cuts, cuts[1:]):
+            r = list(self.rates)
+            if self.blocked and self.block_duration > 0 and self.block_start <= b < self.block_start + self.block_duration:
+                r = list(self.block_rates or self.rates)
+            if self.surge and self.surge[0] <= b < self.surge[1]:
+                r = [x * self.surge[2] for x in r]
+            out.append((b, e, r))
+        return out
 
 
 # ---- Table 1: learning scenarios -------------------------------------------------------
@@ -54,7 +69,16 @@ TEST = {
     "S3": Scenario("S3", 2400, [1200, 1200, 1200, 1200], 0, ("A1", "A3", "A4"), 200, [1200, 500, 1200, 1200]),
     "S4": Scenario("S4", 2400, [1800, 1200, 1000, 1400], 1),
 }
-ALL = {**TRAIN, **TEST}
+# ---- Paper A: unseen scenarios -----------------------------------------------------------
+UNSEEN = {
+    # lane closure at another time and place: shared lane of A2 blocked 900-1500 s
+    "S5": Scenario("S5", 2400, [1200, 1200, 1200, 1200], 0, ("A2",), 600, None, block_start=900, block_lanes=(1,)),
+    # 30 % demand surge on all approaches between 600 and 1800 s
+    "S6": Scenario("S6", 2400, [1200, 1200, 1200, 1200], 1, surge=(600, 1800, 1.3)),
+    # detector failure: the shared-lane detector of A1 reads zero for the whole run
+    "S7": Scenario("S7", 2400, [1200, 1200, 1200, 1200], 0, failed_detectors=("A1_in_1",)),
+}
+ALL = {**TRAIN, **TEST, **UNSEEN}
 
 
 def scaled(sc: Scenario, factor: float, name=None) -> Scenario:
@@ -89,16 +113,22 @@ def write_routes(sc: Scenario, path: Path, seed: int = 0):
     for a in APPROACHES:
         for mv, tgt in TURNS[a].items():
             lines.append(f'  <route id="{a}_{mv}" edges="{a}_in {tgt}_out"/>')
+    entries = []   # (depart, xml) - SUMO needs departures sorted
     for a in sc.blocked:
-        for lane in (0, 1):
-            # stopped vehicle just upstream of the stop line blocks the lane
-            lines.append(f'  <vehicle id="incident_{a}_{lane}" type="incident" route="{a}_s" depart="0" '
-                         f'departLane="{lane}" departPos="375"><stop lane="{a}_in_{lane}" endPos="380" '
-                         f'until="{sc.block_duration}"/></vehicle>')
-    # incident vehicles must come first (depart 0) - routes need sorted departures
+        for lane in sc.block_lanes:
+            if sc.block_start > 0:   # a vehicle breaks down at the stop line later in the run
+                entries.append((sc.block_start, f'  <vehicle id="incident_{a}_{lane}" type="incident" route="{a}_s" '
+                                f'depart="{sc.block_start}" departLane="{lane}" departPos="last"><stop lane="{a}_in_{lane}" '
+                                f'endPos="380" until="{sc.block_start + sc.block_duration}"/></vehicle>'))
+            else:                    # stopped vehicle just upstream of the stop line blocks the lane
+                entries.append((-1, f'  <vehicle id="incident_{a}_{lane}" type="incident" route="{a}_s" depart="0" '
+                                f'departLane="{lane}" departPos="375"><stop lane="{a}_in_{lane}" endPos="380" '
+                                f'until="{sc.block_duration}"/></vehicle>'))
     for k, (t, a, mv) in enumerate(vehs):
-        lines.append(f'  <vehicle id="v{k}" type="car" route="{a}_{mv}" depart="{t:.2f}" '
-                     f'departLane="{"0" if mv == "r" else "1"}" departSpeed="max"/>')
+        entries.append((t, f'  <vehicle id="v{k}" type="car" route="{a}_{mv}" depart="{t:.2f}" '
+                           f'departLane="{"0" if mv == "r" else "1"}" departSpeed="max"/>'))
+    entries.sort(key=lambda x: x[0])
+    lines += [e[1] for e in entries]
     lines.append('</routes>')
     path.write_text("\n".join(lines) + "\n")
     return len(vehs)

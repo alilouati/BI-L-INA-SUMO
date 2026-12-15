@@ -43,7 +43,7 @@ def obs_presslight(env):
     seg = []
     for l in IN_LANES:
         s = [0, 0, 0]
-        for v in traci.lane.getLastStepVehicleIDs(l):
+        for v in env.lane_vehicles(l):
             d = LANE_LEN - traci.vehicle.getLanePosition(v)
             s[min(2, int(d // (LANE_LEN / 3)))] += 1
         seg += s

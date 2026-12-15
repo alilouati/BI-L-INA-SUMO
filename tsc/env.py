@@ -45,14 +45,15 @@ class TSCEnv:
 
     # ------------------------------------------------------------------ lifecycle
     def start(self):
-        self.rou = self.work / f"{self.sc.name}_s{self.seed}.rou.xml"
+        self.rou = self.work / f"{self.sc.name}_s{self.seed}_{os.getpid()}.rou.xml"
         self.n_generated = write_routes(self.sc, self.rou, self.seed)
         self.tripinfo = self.work / f"trip_{self.sc.name}_s{self.seed}_{os.getpid()}.xml"
         binary = os.path.join(SUMO_HOME, "bin", "sumo-gui" if self.gui else "sumo")
         args = [binary, "-n", str(NET), "-r", str(self.rou), "--step-length", "1",
                 "--seed", str(self.seed), "--no-step-log", "true", "--no-warnings", "true",
                 "--time-to-teleport", "-1", "--tripinfo-output", str(self.tripinfo),
-                "--tripinfo-output.write-unfinished", "true", "--duration-log.disable", "true",
+                "--tripinfo-output.write-unfinished", "true",
+                "--tripinfo-output.write-undeparted", "true", "--duration-log.disable", "true",
                 "--end", str(self.sc.duration)]
         if self.native_program:
             args += ["-a", str(self.native_program)]
@@ -96,7 +97,7 @@ class TSCEnv:
             traci.simulationStep()
             self.t += 1
             if self.t % self.queue_sample == 0:
-                self.queue_log.append((self.t, self.approach_queues()))
+                self.queue_log.append((self.t, self.true_queues()))
             if hook:
                 hook(self)
 
@@ -118,18 +119,29 @@ class TSCEnv:
             self._step(1)
 
     # ------------------------------------------------------------------ observations
+    # failed detectors (scenario S7) read zero for every observation of that lane
+    def _failed(self, lane):
+        return lane in self.sc.failed_detectors
+
+    def lane_vehicles(self, lane):
+        return () if self._failed(lane) else traci.lane.getLastStepVehicleIDs(lane)
+
     def lane_halting(self, lane):
-        return traci.lane.getLastStepHaltingNumber(lane)
+        return 0 if self._failed(lane) else traci.lane.getLastStepHaltingNumber(lane)
 
     def lane_count(self, lane):
-        return traci.lane.getLastStepVehicleNumber(lane)
+        return 0 if self._failed(lane) else traci.lane.getLastStepVehicleNumber(lane)
 
     def lane_wait(self, lane):
         """Mean accumulated waiting time (s) of halted vehicles on the lane (queue delay)."""
-        ids = [v for v in traci.lane.getLastStepVehicleIDs(lane) if traci.vehicle.getSpeed(v) < 0.1]
+        ids = [v for v in self.lane_vehicles(lane) if traci.vehicle.getSpeed(v) < 0.1]
         if not ids:
             return 0.0
         return float(np.mean([traci.vehicle.getAccumulatedWaitingTime(v) for v in ids]))
+
+    def true_queues(self):
+        return [max(traci.lane.getLastStepHaltingNumber(f"{a}_in_0"), traci.lane.getLastStepHaltingNumber(f"{a}_in_1"))
+                for a in APPROACHES]
 
     def approach_queues(self):
         return [max(self.lane_halting(f"{a}_in_0"), self.lane_halting(f"{a}_in_1")) for a in APPROACHES]
@@ -148,7 +160,7 @@ class TSCEnv:
         for a in APPROACHES:
             for l in (0, 1):
                 lane = f"{a}_in_{l}"
-                for v in traci.lane.getLastStepVehicleIDs(lane):
+                for v in self.lane_vehicles(lane):
                     if v.startswith("incident"):
                         continue
                     if segment is not None and LANE_LEN - traci.vehicle.getLanePosition(v) > segment:
@@ -173,7 +185,11 @@ class TSCEnv:
     # ------------------------------------------------------------------ metrics
     def metrics(self):
         tree = ET.parse(self.tripinfo)
-        rows = [t.attrib for t in tree.getroot().iter("tripinfo") if not t.attrib["id"].startswith("incident")]
+        allrows = [t.attrib for t in tree.getroot().iter("tripinfo") if not t.attrib["id"].startswith("incident")]
+        rows = [r for r in allrows if float(r["depart"]) >= 0]          # vehicles that entered
+        # every generated vehicle: time loss in the network + time waiting to enter
+        # (for vehicles never inserted, departDelay = waiting time until the end of the run)
+        tot = np.array([float(r["timeLoss"]) + float(r["departDelay"]) for r in allrows]) if allrows else np.zeros(1)
         tl = np.array([float(r["timeLoss"]) for r in rows]) if rows else np.zeros(1)
         dd = np.array([float(r["departDelay"]) for r in rows]) if rows else np.zeros(1)
         wc = np.array([float(r["waitingCount"]) for r in rows]) if rows else np.zeros(1)
@@ -184,6 +200,8 @@ class TSCEnv:
             "generated": self.n_generated, "entered": len(rows), "finished": finished,
             "avg_delay": float(tl.mean()),                     # time loss per vehicle in network (s)
             "avg_delay_incl_insertion": float((tl + dd).mean()),
+            "delay_per_generated_veh": float(tot.mean()),
+            "n_tripinfo": len(allrows),
             "avg_stops": float(wc.mean()),
             "avg_queue": float(q.mean()),
             "avg_queue_per_approach": q.mean(axis=0).round(2).tolist(),
