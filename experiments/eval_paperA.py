@@ -39,6 +39,15 @@ def make(spec, sc, seed, a):
         ck = torch.load(Path(a.drl_dir) / f"{spec}_seed{seed % 5}.pt")
         ag._build({"DQN": 12, "PressLight": 36, "FRAP": 13, "MPLight": 13}[spec]); ag.q.load_state_dict(ck["state"])
         return ag
+    if spec == "Best-strategy":
+        from experiments.best_strategy import StrategyController
+        b = json.loads((ROOT / "results" / "bilina2" / "best_strategy.json").read_text())
+        return StrategyController(b["index"])
+    if spec.startswith("NET2:"):
+        from bilina.network2 import load_pool2, NetController2
+        dsg = json.loads(Path(spec[5:]).read_text())
+        name = f'V2-{dsg["algo"].upper()}-s{dsg["seed"]}'
+        return NetController2(load_pool2(), Net(dsg["net"]["sigma"], dsg["net"]["A"]), sc.period, name=name)
     if spec.startswith("NET:"):
         path = spec[4:]
         dsg = json.loads(Path(path).read_text())
@@ -62,6 +71,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--baselines", default=",".join(BASELINES))
     ap.add_argument("--nets", nargs="*", default=[])
+    ap.add_argument("--nets2", nargs="*", default=[])
     ap.add_argument("--scenarios", default="S1,S2,S3,S4,S5,S6,S7")
     ap.add_argument("--seeds", type=int, default=30)
     ap.add_argument("--scale", type=float, default=0.8)
@@ -71,7 +81,8 @@ def main():
     ap.add_argument("--tag", default="main")
     a = ap.parse_args()
     a.delta = json.loads((ROOT / "results" / f"tuned_delta_scale{a.scale}.json").read_text())
-    specs = [b for b in a.baselines.split(",") if b] + [f"NET:{p}" for n in a.nets for p in sorted(glob.glob(n))]
+    specs = [b for b in a.baselines.split(",") if b] + [f"NET:{p}" for n in a.nets for p in sorted(glob.glob(n))] \
+        + [f"NET2:{p}" for n in a.nets2 for p in sorted(glob.glob(n))]
     jobs = [(sp, s, 100 + k, a) for sp in specs for s in a.scenarios.split(",") for k in range(a.seeds)]
     print(len(jobs), "runs", flush=True)
     with Pool(a.procs) as p:

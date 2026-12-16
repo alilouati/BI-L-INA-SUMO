@@ -203,7 +203,23 @@ class UpperEA:
         return self.decode(child)
 
 
-def run_bilevel(scorer, f2, seed, N_U=20, G_U=20, lower_kw=None, warm_start=True, q="F2", log=print):
+def make_key(N, upper, eps, loss_of):
+    """Upper-level ranking. 'ratio': F = complexity / Q (draft eq. 3).
+    'eps': minimise complexity subject to loss(Q) <= (1 + eps) * best loss found so far
+    (smallest network within eps of the best quality); infeasible ones ranked by quality."""
+    def keyfun(records):
+        if upper == "ratio":
+            return lambda r: (r["F"],)
+        best = min(loss_of(r["Q"]) for r in records)
+        def k(r):
+            ok = loss_of(r["Q"]) <= (1 + eps) * best
+            return (0, complexity(r["u"][0], r["u"][1:], N), -r["Q"]) if ok else (1, -r["Q"], 0)
+        return k
+    return keyfun
+
+
+def run_bilevel(scorer, f2, seed, N_U=20, G_U=20, lower_kw=None, warm_start=True, q="F2", log=print,
+                upper="ratio", eps=0.01, loss_of=None):
     rng = random.Random(seed)
     N = scorer.N
     lower = LowerLevel(scorer, f2, rng, use_f2=(q == "F2"), **(lower_kw or {}))
@@ -226,26 +242,32 @@ def run_bilevel(scorer, f2, seed, N_U=20, G_U=20, lower_kw=None, warm_start=True
         history.append({"u": list(u), "Q": Q, "F1": F1, "F": F, "K": u[0], "cbar": float(np.mean(u[1:]))})
         return cache[u]
 
+    loss_of = loss_of or (lambda Q: -Q)
+    keyfun = make_key(N, upper, eps, loss_of)
     pop = [evaluate(up.random_u()) for _ in range(N_U)]
     for g in range(G_U):
         off = []
+        key = keyfun(list(cache.values()))
         for _ in range(N_U):
-            p1 = min(rng.sample(pop, 2), key=lambda r: r["F"])
-            p2 = min(rng.sample(pop, 2), key=lambda r: r["F"])
+            p1 = min(rng.sample(pop, 2), key=key)
+            p2 = min(rng.sample(pop, 2), key=key)
             off.append(evaluate(up.vary(p1["u"], p2["u"])))
         merged = {r["u"]: r for r in pop + off}
-        pop = sorted(merged.values(), key=lambda r: r["F"])[:N_U]
+        key = keyfun(list(cache.values()))
+        pop = sorted(merged.values(), key=key)[:N_U]
         b = pop[0]
         log(f"gen {g+1}: best F={b['F']:.4f} K={b['u'][0]} cbar={np.mean(b['u'][1:]):.2f} Q={b['Q']:.4f} "
             f"| F1 evals={scorer.n_evals} F2 sims={getattr(f2, 'n_sims', 0)} unique u={len(cache)} "
             f"t={time.time()-t0:.0f}s")
-    best = pop[0]
+    key = keyfun(list(cache.values()))
+    best = min(cache.values(), key=key)      # over every evaluated u (elitist archive)
     return {"best": best, "history": history, "f1_evals": scorer.n_evals, "f2_sims": getattr(f2, "n_sims", 0),
             "time_s": time.time() - t0, "cache": cache}
 
 
 # ============================================================================ single level
-def run_single_level(scorer, f2, seed, f1_budget, f2_budget_nets, pop_size=20, T=3, log=print):
+def run_single_level(scorer, f2, seed, f1_budget, f2_budget_nets, pop_size=20, T=3, log=print,
+                     upper="ratio", eps=0.01, loss_of=None):
     """SL-EA: one chromosome (u, sigma, E). Fitness = complexity / F1 for all; every `period`
     generations the T best are re-evaluated with F2 and enter the final selection with F2."""
     rng = random.Random(seed)
@@ -253,8 +275,16 @@ def run_single_level(scorer, f2, seed, f1_budget, f2_budget_nets, pop_size=20, T
     up = UpperEA(N, rng)
     def rand_ind():
         u = up.random_u(); return (u, random_net(u, N, rng))
+    best_f1 = [1e-9]
     def fit(ind):
-        u, n = ind; return complexity(u[0], u[1:], N) / max(scorer.f1(n), 1e-9)
+        u, n = ind
+        f = scorer.f1(n)
+        cx = complexity(u[0], u[1:], N)
+        if upper == "ratio":
+            return cx / max(f, 1e-9)
+        best_f1[0] = max(best_f1[0], f)
+        # same eps rule on the cheap fidelity: within eps of the best F1 -> rank by complexity
+        return cx if (1 - f) <= (1 + eps) * (1 - best_f1[0]) else 10 + (1 - f)
     pop = [(fit(i), i) for i in (rand_ind() for _ in range(pop_size))]
     n0 = scorer.n_evals
     f2_nets, final, g = 0, [], 0
@@ -280,13 +310,22 @@ def run_single_level(scorer, f2, seed, f1_budget, f2_budget_nets, pop_size=20, T
             off.append((fit(ind), ind))
         pop = sorted(pop + off, key=lambda x: x[0])[:pop_size]
         if g % period == 0 and f2_nets < f2_budget_nets:
+            # budget is counted in distinct networks actually simulated (as for the bi-level runs):
+            # take the T best networks that have not been simulated yet
             uniq = {}
             for f, (u, n) in pop:
-                uniq.setdefault(n.canonical(), (u, n))
-            top = list(uniq.values())[:T]
-            qs = f2.evaluate([n for _, n in top]); f2_nets += len(top)
-            for (u, n), q in zip(top, qs):
-                final.append({"u": u, "net": n, "Q": q, "F": complexity(u[0], u[1:], N) / q, "F1": scorer.f1(n)})
-    best = min(final, key=lambda r: r["F"]) if final else None
+                if n.canonical() not in f2.cache:
+                    uniq.setdefault(n.canonical(), (u, n))
+            top = list(uniq.values())[:min(T, f2_budget_nets - f2_nets)]
+            if top:
+                qs = f2.evaluate([n for _, n in top]); f2_nets += len(top)
+                for (u, n), q in zip(top, qs):
+                    final.append({"u": u, "net": n, "Q": q, "F": complexity(u[0], u[1:], N) / q, "F1": scorer.f1(n)})
+    if final and upper == "eps":
+        lo = loss_of or (lambda Q: -Q)
+        key = make_key(N, "eps", eps, lo)(final)
+        best = min(final, key=key)
+    else:
+        best = min(final, key=lambda r: r["F"]) if final else None
     log(f"SL-EA done: gens={g} F1 evals={scorer.n_evals - n0} F2 nets={f2_nets} best F={best['F'] if best else None}")
     return {"best": best, "f1_evals": scorer.n_evals - n0, "f2_nets": f2_nets, "time_s": time.time() - t0}

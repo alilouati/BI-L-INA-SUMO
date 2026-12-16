@@ -34,3 +34,12 @@ for k in DQN PressLight FRAP MPLight; do python tsc/drl/train.py $k --episodes 1
 python experiments/run_eval.py --scale 0.8 --seeds 5   # 18 controllers x 4 scenarios x 5 seeds
 ```
 A 40-min scenario runs in 2-5 s, so the full evaluation takes about 10 minutes on 4 cores.
+
+## Step 3: BI-L-INA v2 (strategy antibodies) — results in docs/PAPER_A_RESULTS_v2.md
+```
+python bilina/pool2.py && python bilina/finalise_pool2.py      # 17-strategy replay table + pool
+python experiments/best_strategy.py                              # best single strategy baseline
+experiments/design_queue2.sh                                     # 17 design runs (resumable, ~6 h)
+experiments/eval_queue2.sh                                       # S1-S7 x 30 seeds per network (resumable)
+python experiments/analyse_paperA2.py                            # tables, stats, figures -> results/paperA2
+```
