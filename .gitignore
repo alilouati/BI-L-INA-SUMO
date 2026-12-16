@@ -2,3 +2,6 @@ __pycache__/
 results/**/work/
 *.xml.gz
 results/drl/work/
+paper/*.tex
+paper/*.pdf
+paper/submission/
