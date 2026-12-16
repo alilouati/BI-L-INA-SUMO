@@ -116,10 +116,11 @@ def write_routes(sc: Scenario, path: Path, seed: int = 0):
     entries = []   # (depart, xml) - SUMO needs departures sorted
     for a in sc.blocked:
         for lane in sc.block_lanes:
-            if sc.block_start > 0:   # a vehicle breaks down at the stop line later in the run
-                entries.append((sc.block_start, f'  <vehicle id="incident_{a}_{lane}" type="incident" route="{a}_s" '
-                                f'depart="{sc.block_start}" departLane="{lane}" departPos="last"><stop lane="{a}_in_{lane}" '
-                                f'endPos="380" until="{sc.block_start + sc.block_duration}"/></vehicle>'))
+            if sc.block_start > 0:
+                # A vehicle breaks down later in the run: handled in TSCEnv (the leading vehicle of the
+                # lane is stopped at block_start). Inserting a stopping vehicle from the lane start does
+                # not work under congestion: it enters late and never reaches its stop (bug fixed 16 Dec 2026).
+                continue
             else:                    # stopped vehicle just upstream of the stop line blocks the lane
                 entries.append((-1, f'  <vehicle id="incident_{a}_{lane}" type="incident" route="{a}_s" depart="0" '
                                 f'departLane="{lane}" departPos="375"><stop lane="{a}_in_{lane}" endPos="380" '

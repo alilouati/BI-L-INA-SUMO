@@ -1,5 +1,11 @@
 # Paper A results v2: redesigned BI-L-INA (run of 15-16 Dec 2026)
 
+## S5 correction (Dec 16 2026)
+
+The S5 lane closure was not working in earlier runs: the incident vehicle was inserted at the start of the lane with `departPos="last"`, so under congestion it entered late (t = 1072-1188 s) and kept driving. S5 was therefore close to S1. Fix: `tsc/env.py` (`_incident`) now stops the leading vehicle of `A2_in_1` at the stop line from 900 to 1500 s, and `scenarios/scenarios.py` no longer writes the incident vehicle into the routes. S5 was re-run for all 42 controllers/networks (`experiments/rerun_s5.sh`, raw `results/paperA/eval_s5fix_*.csv`); the old rows are in `results/paperA/s5_before_fix/`.
+
+Effect: BI-L-INA (ACT90 default) 442.2 s mean, rank 1.5 (was 435.6, 1.3); ACT90 445.9 (was 439.1). BI-L-INA still beats all baselines significantly in all 7 scenarios except ACT90 (better in 5/7, ties S5 and S7). The pressure-based controllers lose 25-30% from S1 to S5, BI-L-INA and ACT90 14%. Friedman chi2 = 2783. Ratio ablation on test: 498.3 vs 484.0 s (2.9%). Numbers below this section that mention S5 are the pre-fix values.
+
 ## Update 16 Dec: final variant, ACT90 as default response (Ali chose to run it)
 When no antibody is activated the network now runs the best library strategy (ACT90, picked on the
 learning scenarios) instead of FT25. Antibodies only override it. 5 design runs

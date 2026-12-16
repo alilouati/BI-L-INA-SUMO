@@ -65,6 +65,7 @@ class TSCEnv:
         self._green_states, self._yellow_states = self._build_states()
         if not self.native_program:
             traci.trafficlight.setRedYellowGreenState(TLS, self._green_states[0])
+        self._breakdown = {}       # lane -> broken-down vehicle (mid-run incidents, block_start > 0)
         self.queue_log = []        # (t, per-approach queue length in veh)
         self.switches = 0
         self.phase_log = []        # (t_start, phase, green_s)
@@ -96,10 +97,32 @@ class TSCEnv:
                 return
             traci.simulationStep()
             self.t += 1
+            if self.sc.blocked and self.sc.block_start > 0:
+                self._incident()
             if self.t % self.queue_sample == 0:
                 self.queue_log.append((self.t, self.true_queues()))
             if hook:
                 hook(self)
+
+    def _incident(self):
+        """Mid-run lane closure: at block_start the leading vehicle of each blocked lane breaks down
+        (speed forced to 0) until block_start + block_duration. If the lane is empty, the next
+        vehicle to arrive breaks down."""
+        t0, t1 = self.sc.block_start, self.sc.block_start + self.sc.block_duration
+        for a in self.sc.blocked:
+            for l in self.sc.block_lanes:
+                lane = f"{a}_in_{l}"
+                v = self._breakdown.get(lane)
+                if t0 <= self.t < t1 and v is None:
+                    ids = traci.lane.getLastStepVehicleIDs(lane)
+                    if ids:
+                        v = max(ids, key=traci.vehicle.getLanePosition)
+                        traci.vehicle.setSpeed(v, 0.0); traci.vehicle.setColor(v, (255, 0, 0, 255))
+                        self._breakdown[lane] = v
+                elif self.t == t1 and v is not None:
+                    if v in traci.vehicle.getIDList():
+                        traci.vehicle.setSpeed(v, -1)
+                    self._breakdown[lane] = "done"
 
     def apply(self, phase: int, green: float, hook=None):
         """Serve `phase` for `green` seconds (intergreen first if the phase changes)."""

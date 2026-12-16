@@ -15,7 +15,7 @@ pool = load_pool2()
 if "default" in dsg: pool["default"] = dsg["default"]
 sc = scaled(ALL[sname], 0.8, sname)
 c = NetController2(pool, Net(dsg["net"]["sigma"], dsg["net"]["A"]), sc.period)
-env = TSCEnv(sc, seed=100, workdir="/tmp/viz/work").start(); c.reset(env)
+env = TSCEnv(sc, seed=int(sys.argv[4]) if len(sys.argv) > 4 else 100, workdir="/tmp/viz/work").start(); c.reset(env)
 shapes = {l: traci.lane.getShape(l) for l in traci.lane.getIDList() if not l.startswith(":")}
 links = [l[0][0] if l else None for l in traci.trafficlight.getControlledLinks(TLS)]
 frames, ab = [], -1
