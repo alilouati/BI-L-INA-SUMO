@@ -3,6 +3,10 @@
   "mannwhitney_p": 0.03571428571428571,
   "A12": 1.0
  },
+ "F bilina vs bilina-act90": {
+  "mannwhitney_p": 0.011159425282914755,
+  "A12": 0.0
+ },
  "F bilina vs bilina-ratio": {
   "mannwhitney_p": 0.035770082232490764,
   "A12": 0.0
@@ -16,7 +20,7 @@
   "A12": 1.0
  },
  "friedman": {
-  "chi2": 2827.132022176829,
+  "chi2": 3089.4885836445847,
   "p": 0.0,
   "blocks": 210
  },

@@ -47,7 +47,9 @@ def make(spec, sc, seed, a):
         from bilina.network2 import load_pool2, NetController2
         dsg = json.loads(Path(spec[5:]).read_text())
         name = f'V2-{dsg["algo"].upper()}-s{dsg["seed"]}'
-        return NetController2(load_pool2(), Net(dsg["net"]["sigma"], dsg["net"]["A"]), sc.period, name=name)
+        pool = load_pool2()
+        if "default" in dsg: pool["default"] = dsg["default"]
+        return NetController2(pool, Net(dsg["net"]["sigma"], dsg["net"]["A"]), sc.period, name=name)
     if spec.startswith("NET:"):
         path = spec[4:]
         dsg = json.loads(Path(path).read_text())

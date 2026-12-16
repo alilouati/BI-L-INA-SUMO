@@ -63,20 +63,28 @@ def main():
                 st[f"F bilina vs {alg}"] = {"mannwhitney_p": float(stats.mannwhitneyu(x, y).pvalue), "A12": float(a12(x, y))}
     # ---------------------------------------------------------------- test evaluation
     ev = pd.concat([pd.read_csv(EVAL / f) for f in ("eval_baselines.csv", "eval_beststrategy.csv", "eval_bilina.csv", "eval_v2.csv")
-                    if (EVAL / f).exists()])
+                    if (EVAL / f).exists()] + [pd.read_csv(f) for f in sorted(glob.glob(str(EVAL / "eval_v3_*.csv")))])
     ev.loc[ev.controller == "BILINA-s1", "controller"] = "BI-L-INA v1 (best run)"
     ev = ev[~ev.controller.str.match(r"^BILINA-s\d")]
     ev["controller"] = ev.controller.str.replace("Best-strategy(ACT90)", "Best strategy (gap-actuated 90)")
     bil = D[D.algo == "bilina"].sort_values(["F", "Q"], ascending=[True, False])
-    rep = bil.iloc[0]["name"] if len(bil) else None
+    rep_ft = bil.iloc[0]["name"] if len(bil) else None
+    act = D[D.algo == "bilina-act90"].sort_values(["F", "Q"], ascending=[True, False])
+    rep = act.iloc[0]["name"] if len(act) else None      # final method: ACT90 default response
     names = [n for n in ev.controller.unique()]
     # mean over all BI-L-INA runs per (scenario, seed)
     runs = [n for n in names if n.startswith("V2-BILINA-s")]
-    if runs:
-        m = ev[ev.controller.isin(runs)].groupby(["scenario", "seed"])[MET].mean().reset_index()
+    runs_act = [n for n in names if n.startswith("V2-BILINA-ACT90-s")]
+    if runs_act:
+        m = ev[ev.controller.isin(runs_act)].groupby(["scenario", "seed"])[MET].mean().reset_index()
         m["controller"] = "BI-L-INA (mean of runs)"
         ev = pd.concat([ev, m])
-    other = [n for n in ev.controller.unique() if n.startswith("V2-") and not n.startswith("V2-BILINA-s")]
+    if runs:
+        m = ev[ev.controller.isin(runs)].groupby(["scenario", "seed"])[MET].mean().reset_index()
+        m["controller"] = "BI-L-INA FT25 default (mean of runs)"
+        ev = pd.concat([ev, m])
+    other = [n for n in ev.controller.unique() if n.startswith("V2-") and not n.startswith("V2-BILINA-s")
+             and not n.startswith("V2-BILINA-ACT90-s")]
     # comparator designs (RQ1/RQ3) get their own table: mean over their runs
     cmp_ev = ev[ev.controller.isin(other + runs)].copy()
     cmp_ev["algo"] = cmp_ev.controller.str.rsplit("-s", n=1).str[0].str.replace("V2-", "")
@@ -85,16 +93,18 @@ def main():
     (OUT / "table_test_designs.md").write_text(ct.round(1).to_markdown())
     print(ct.round(1).to_string())
     ev.loc[ev.controller == rep, "controller"] = "BI-L-INA"
+    ev.loc[ev.controller == rep_ft, "controller"] = "BI-L-INA FT25 default"
     base = ["Best strategy (gap-actuated 90)", "BI-L-INA v1 (best run)", "FX(120)", "FX(240)", "Webster", "Actuated", "SOTL", "MaxPressure", "Advanced-MP", "LQF-MWM",
             "DQN", "PressLight", "FRAP", "MPLight", "INA-paper", "FULL-INA"]
-    order = ["BI-L-INA", "BI-L-INA (mean of runs)"] + [b for b in base if b in ev.controller.unique()]
+    order = ["BI-L-INA", "BI-L-INA (mean of runs)", "BI-L-INA FT25 default", "BI-L-INA FT25 default (mean of runs)"] \
+        + [b for b in base if b in ev.controller.unique()]
     ev = ev[~ev.controller.isin(other)]
-    ev = ev[~ev.controller.str.startswith("V2-BILINA-s") | (ev.controller == rep)]
+    ev = ev[~ev.controller.str.startswith("V2-BILINA")]
     piv = ev.pivot_table(index="controller", columns="scenario", values=MET, aggfunc="mean").reindex(order)
     sd = ev.pivot_table(index="controller", columns="scenario", values=MET, aggfunc="std").reindex(order)
     piv["mean"] = piv.mean(axis=1)
     # ranks per (scenario, seed) block for Friedman
-    blocks = ev[ev.controller.isin([o for o in order if o != "BI-L-INA (mean of runs)"])]
+    blocks = ev[ev.controller.isin([o for o in order if "mean of runs" not in o])]
     W = blocks.pivot_table(index=["scenario", "seed"], columns="controller", values=MET)
     W = W.dropna(axis=1)
     fr = stats.friedmanchisquare(*[W[c].values for c in W.columns])
@@ -106,7 +116,7 @@ def main():
     for s in sorted(ev.scenario.unique()):
         x = ev[(ev.controller == "BI-L-INA") & (ev.scenario == s)].sort_values("seed")
         ps, rows = [], []
-        for c in order[2:]:
+        for c in [o for o in order[1:] if "mean of runs" not in o]:
             y = ev[(ev.controller == c) & (ev.scenario == s)].sort_values("seed")
             if len(y) != len(x) or len(x) == 0: continue
             p = stats.wilcoxon(x[MET].values, y[MET].values).pvalue

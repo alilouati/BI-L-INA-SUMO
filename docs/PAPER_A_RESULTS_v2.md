@@ -1,5 +1,31 @@
 # Paper A results v2: redesigned BI-L-INA (run of 15-16 Dec 2026)
 
+## Update 16 Dec: final variant, ACT90 as default response (Ali chose to run it)
+When no antibody is activated the network now runs the best library strategy (ACT90, picked on the
+learning scenarios) instead of FT25. Antibodies only override it. 5 design runs
+(`results/bilina2/design_bilina-act90_s*.json`), same settings, about 9 min each; test
+`results/paperA/eval_v3_*.csv`. The tables in `results/paperA2/` now use this variant as "BI-L-INA"
+(representative run = the one with the highest Q on the learning scenarios, seed 1; the choice uses no
+test data). The FT25-default results below are kept as "BI-L-INA FT25 default".
+
+* Design: all 5 runs return K = 2 antibodies on top of the ACT90 default (override strategies:
+  MP60 in seeds 0, 2, 4, which found the identical network; MP45+A1 in seed 1; MP45+A1 and MP45 in seed 3). D on T2-T4 = 496.2-497.8 s vs ACT90 alone
+  498.8 s. The best networks in the archive (K = 3-5) reach 495.8 s, within the 1 % rule, so the upper
+  level keeps K = 2.
+* Test (S1-S7 x 30 seeds): **BI-L-INA 435.6 s, mean rank 1.3, best of all 18 controllers.** Mean of the
+  5 runs 436.7 s. Best single strategy ACT90 439.1 s (rank 1.7), Actuated 462.6, Max-Pressure 472.2,
+  LQF-MWM 472.8, FX(240) 473.3.
+* Wilcoxon + Holm per scenario: significantly better than every baseline in all 7 scenarios (-6.0 % vs
+  Actuated, -8.0 % vs Max-Pressure, -8.1 % vs LQF-MWM, -17.6 to -25.3 % vs the DRL baselines, -23 % vs
+  INA-paper), and better than ACT90 alone in 5 of 7 (tie in S5 and S7), -0.8 % on average.
+* Honest reading: most of the gain over the classic controllers comes from the strategy library (ACT90 is
+  a TraCI gap-actuated controller with a 90-s max green, and it already beats SUMO's native actuated
+  control). The immune network itself adds a small but consistent 0.8 % on top, by switching to
+  Max-Pressure when queues pass the trigger level. The paper should say exactly that: BI-L-INA selects
+  and combines strategies and never does worse than the best one.
+* Visual check: `experiments/record_run.py` + `render_run.py` (video of the seed-0 network on S5,
+  `/mnt/project-files/bi-level-ina/visuals/`), `experiments/plot_design_overview.py` (all design runs).
+
 Data: `results/paperA2/` (tables `table_test_delay.md|.tex`, `table_design.md`, `table_test_designs.md`,
 `stats_bilina_vs_baselines.csv`, `stats.json`, `pareto_front.csv`, `design_runs.csv`, figures
 `fig_mean_rank.png`, `fig_f1_vs_f2.png`, `fig_complexity_vs_quality.png`). Design runs and logs:
